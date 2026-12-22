@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Geist-dev engineering notes on open source development and reproducible testing."><title>Test the ZIP, not just the repository: a QGIS release audit | Geist-dev</title><style>:root{color-scheme:light dark;--paper:#f7f8fb;--ink:#17243a;--muted:#52647a;--link:#0759a7;--edge:#d7e0eb;--panel:#fff;--code:#edf2f8}@media(prefers-color-scheme:dark){:root{--paper:#141c29;--ink:#e7edf5;--muted:#b4c3d6;--link:#8bc5ff;--edge:#344359;--panel:#1b2636;--code:#101824}}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 system-ui,sans-serif}main,nav,footer{max-width:780px;padding:1.5rem;margin:auto}nav{border-bottom:1px solid var(--edge);display:flex;gap:1.2rem;flex-wrap:wrap}a{color:var(--link)}h1{font-size:clamp(2rem,4vw,3rem);line-height:1.12;letter-spacing:-.03em}h2{font-size:1.45rem;margin-top:2rem}p,li{max-width:72ch}small,.muted,time{color:var(--muted)}pre{overflow:auto;background:var(--code);padding:1rem;border-radius:.6rem;font-size:.83rem}code{overflow-wrap:anywhere}pre code{overflow-wrap:normal}.card{padding:1.25rem;background:var(--panel);border:1px solid var(--edge);border-radius:.7rem}.table{overflow:auto}table{border-collapse:collapse;min-width:28rem;width:100%;font-size:.92em}th,td{text-align:left;padding:.6rem;border-bottom:1px solid var(--edge)}footer{border-top:1px solid var(--edge)}</style></head><body><nav aria-label="Site navigation"><a href="./">Engineering notes</a><a href="../">Portfolio</a><a href="https://github.com/Geist-dev">GitHub</a></nav><main><article><p class="muted"><time datetime="2026-12-22">22 December 2026</time> · Release engineering</p>
+<h1>Test the ZIP, not just the repository: a QGIS release audit</h1>
+<p>When a plugin is installed from a package registry, its users run the packaged files, not necessarily the files on the repository’s default branch. A successful test of <code>main</code> can therefore tell you less about an installed release than it first appears.</p>
+<p>Here is a small, reproducible audit of two QGIS plugins from Geist-dev. It separates package contents, declared compatibility and a runtime smoke test instead of treating all three as the same check.</p>
+<h2>1. Compare the installed artifact with the checkout</h2>
+<p>On 21 December 2026 a release audit compared two downloaded catalog ZIPs with snapshots of their respective public default branches. It examined Python, UI and metadata files, ignoring CRLF versus LF line endings. These are counts of different files, not counts of bugs.</p>
+<div class="table"><table><thead><tr><th scope="col">Catalog artifact</th><th scope="col">Different files</th></tr></thead><tbody>
+<tr><td><a href="https://plugins.qgis.org/plugins/HtmlMapExporter/">HTML Web Map Exporter 2.0.0</a></td><td>4 — metadata, dialog, exporter, translations</td></tr>
+<tr><td><a href="https://plugins.qgis.org/plugins/AttributeTemplateFiller/">Attribute Templates &amp; Autofill 1.0.2</a></td><td>2 — metadata, plugin code</td></tr></tbody></table></div>
+<p>Packaging can legitimately change a version string or generate files. A difference is a reason to identify the release’s source revision, not proof of a regression.</p>
+<p>The following reduced comparison was rerun on both saved ZIPs. It uses only Python's standard library. Use it with small, trusted archives and a checkout of the intended source revision; it is not an archive security scanner. It reads files without extracting or importing plugin code.</p>
+<pre><code>from pathlib import Path
+from zipfile import ZipFile
+from sys import argv
+
+archive, checkout = map(Path, argv[1:])
+def normalized(data):
+    return data.replace(b"\r\n", b"\n")
+
+with ZipFile(archive) as z:
+    for info in z.infolist():
+        if info.is_dir():
+            continue
+        _, sep, rel = info.filename.partition("/")
+        if not sep or not (rel.endswith((".py", ".ui")) or rel == "metadata.txt"):
+            continue
+        local = checkout / rel
+        if not local.is_file():
+            print("missing:", rel)
+        elif normalized(z.read(info)) != normalized(local.read_bytes()):
+            print("different:", rel)</code></pre>
+<p>Save as <code>compare.py</code> and run:</p><pre><code>python compare.py HtmlMapExporter.zip ./html-web-map-exporter</code></pre>
+<h2>2. Read compatibility metadata separately</h2>
+<p>Both catalog packages declare QGIS 3.16 as their minimum and omit an explicit maximum in the ZIP metadata. The catalog displays a 3.x compatibility range for the exporter. This is not a QGIS 4 runtime result. Before advertising QGIS 4 support, check the deployed package against the <a href="https://github.com/qgis/QGIS/wiki/Plugin-migration-to-be-compatible-with-Qt5-and-Qt6">official migration guidance</a> and test it in the target application.</p>
+<h2>3. Exercise a small workflow on the packaged code</h2>
+<p>The audit used QGIS 3.40.6 with an isolated temporary settings directory and a synthetic point layer. It invoked the exporter with an automatically supplied save path and verified that the produced HTML contained the point coordinates, label and map title. It also checked a separate template workflow: save a synthetic attribute preset, export JSON, delete the preset, import the JSON and assert that the original values were restored.</p>
+<p>Both checks passed. Eight additional unit tests of the private release-checking prototype passed. This does not establish that the generated map renders correctly in a browser, that it works without network access, or that raster workflows and QGIS 4 are supported. Those need independent tests.</p>
+<h2>What this means for future releases</h2>
+<ul><li>Associate each distributed package with a source revision.</li><li>Record the artifact checksum so later tests identify the same bytes.</li><li>Check declared compatibility before loading the package in the actual target application.</li><li>Use small synthetic fixtures to verify important workflows without accessing user data.</li></ul>
+<p>The most useful test result says which version, which artifact and which workflow were tested. It also says what was not tested.</p>
+<h2>Audit references</h2>
+<ul><li><a href="https://github.com/Geist-dev/html-web-map-exporter">HTML Web Map Exporter source</a></li><li><a href="https://github.com/Geist-dev/AttributeTemplateFiller">Attribute Templates &amp; Autofill source</a></li></ul>
+<details><summary>SHA-256 of the audited ZIPs</summary><p>HtmlMapExporter.zip<br><code>4b9a91cc37d89c89e978f35c773f947e4c9697e19dbcdebad40af71aeb4d5952</code></p><p>AttributeTemplateFiller.zip<br><code>e979520d71cd8897ac8618dcd625f02cc70bae1e6dd0c24cc474dae4181fb89e</code></p></details>
+<p class="muted">Disclosure: this article was written with AI assistance, based on a recorded automated audit and synthetic test results. It does not claim personal experience or independent certification.</p></article></main><footer><small>Geist-dev • Open source engineering notes</small></footer></body></html>
