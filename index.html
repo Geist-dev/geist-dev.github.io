@@ -27,8 +27,18 @@
 
   <section id="projects">
     <h2>Проекты</h2>
-    <p>Мои проекты появятся здесь автоматически после загрузки на GitHub.</p>
-    <div id="project-list">Загрузка...</div>
+    <p>Новые проекты и демонстрации / Recent projects and demos</p>
+    <ul id="featured-projects">
+      <li><a href="https://geist-dev.github.io/prism-relay/">Prism Relay — play</a> · <a href="https://github.com/Geist-dev/prism-relay">Code</a> — mirror logic puzzle</li>
+      <li><a href="https://github.com/Geist-dev/agent-checkpoint-guard">Agent Checkpoint Guard</a> — validate saved agent histories</li>
+      <li><a href="https://geist-dev.github.io/pairing-lab/">Pairing Lab — demo</a> · <a href="https://github.com/Geist-dev/pairing-lab">Code</a> — explore paired statistics</li>
+      <li><a href="https://geist-dev.github.io/ink-register/">Ink Register — demo</a> · <a href="https://github.com/Geist-dev/ink-register">Code</a> — print registration proof</li>
+      <li><a href="https://github.com/Geist-dev/penny-matrix">Penny Matrix</a> — exact batch allocation</li>
+    </ul>
+    <h3>Все публичные репозитории</h3>
+    <p><a href="https://github.com/Geist-dev?tab=repositories">Открыть полный список на GitHub</a></p>
+    <p id="project-status" role="status">Загрузка...</p>
+    <div id="project-list"></div>
   </section>
 
   <section id="contact">
@@ -44,25 +54,6 @@
     <p>© 2025 Geist-dev</p>
   </footer>
 
-<script>
-  async function loadRepos() {
-    const container = document.getElementById('project-list');
-    try {
-      const res = await fetch('https://api.github.com/users/Geist-dev/repos');
-      const repos = await res.json();
-      container.innerHTML = '';
-      repos.sort((a, b) => b.stargazers_count - a.stargazers_count);
-      repos.forEach(repo => {
-        const el = document.createElement('div');
-        el.innerHTML = `<strong><a href="${repo.html_url}" target="_blank">${repo.name}</a></strong>: ${repo.description || 'Без описания'}`;
-        el.style.marginBottom = '1rem';
-        container.appendChild(el);
-      });
-    } catch {
-      container.innerHTML = 'Не удалось загрузить проекты.';
-    }
-  }
-  loadRepos();
-</script>
+<script src="catalog.js" defer></script>
 </body>
 </html>
